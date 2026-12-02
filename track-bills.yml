@@ -1,0 +1,57 @@
+name: Track foreign policy bills
+
+on:
+  # Every morning (11:17 UTC = 6:17 AM Eastern in winter, 7:17 AM in summer).
+  schedule:
+    - cron: "17 11 * * *"
+
+  # The "Run workflow" button on the Actions tab.
+  workflow_dispatch:
+    inputs:
+      keywords:
+        description: "Keywords, separated by commas"
+        required: false
+        default: "foreign affairs, foreign policy, foreign relations"
+      start_date:
+        description: "Only bills acted on since this date (YYYY-MM-DD)"
+        required: false
+        default: "2026-01-01"
+      dry_run:
+        description: "Dry run: list matching bills only, do NOT write to Notion"
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+
+# Never let two runs overlap (they could add the same bill twice).
+concurrency:
+  group: track-bills
+  cancel-in-progress: false
+
+jobs:
+  track:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Look for new foreign policy bills
+        run: python track_bills.py
+        env:
+          CONGRESS_API_KEY: ${{ secrets.CONGRESS_API_KEY }}
+          NOTION_TOKEN: ${{ secrets.NOTION_TOKEN }}
+          # Not really secret; store it as a repository variable or a secret.
+          NOTION_DATABASE_ID: ${{ vars.NOTION_DATABASE_ID || secrets.NOTION_DATABASE_ID }}
+          # Empty on scheduled runs, so the script uses its built-in defaults.
+          KEYWORDS: ${{ inputs.keywords }}
+          START_DATE: ${{ inputs.start_date }}
+          DRY_RUN: ${{ inputs.dry_run }}
